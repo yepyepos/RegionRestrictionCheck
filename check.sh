@@ -3704,13 +3704,21 @@ function WebTest_Reddit() {
         return
     fi
 
-    local result=$(curl ${CURL_DEFAULT_OPTS} -fsL 'https://www.reddit.com/' -w %{http_code} -o /dev/null --user-agent "${UA_BROWSER}")
-    case "$result" in
-        '000') echo -n -e "\r Reddit:\t\t\t\t${Font_Red}Failed (Network Connection)${Font_Suffix}\n" ;;
-        '403') echo -n -e "\r Reddit:\t\t\t\t${Font_Red}No${Font_Suffix}\n" ;;
-        '200') echo -n -e "\r Reddit:\t\t\t\t${Font_Green}Yes${Font_Suffix}\n" ;;
-        *) echo -n -e "\r Reddit:\t\t\t\t${Font_Red}Failed (Error: ${result})${Font_Suffix}\n" ;;
-    esac
+    local tmpresult=$(curl ${CURL_DEFAULT_OPTS} -sL 'https://old.reddit.com/' -w "\n%{http_code}" --user-agent "${UA_BROWSER}")
+    local httpcode=$(echo "$tmpresult" | tail -n 1)
+    if [ "$httpcode" == "000" ] || [ -z "$httpcode" ]; then
+        echo -n -e "\r Reddit:\t\t\t\t${Font_Red}Failed (Network Connection)${Font_Suffix}\n"
+        return
+    fi
+    if [ "$httpcode" == "403" ] || echo "$tmpresult" | grep -qiE "blocked by network security|whoa there, pardner"; then
+        echo -n -e "\r Reddit:\t\t\t\t${Font_Red}No${Font_Suffix}\n"
+        return
+    fi
+    if [ "$httpcode" == "200" ]; then
+        echo -n -e "\r Reddit:\t\t\t\t${Font_Green}Yes${Font_Suffix}\n"
+        return
+    fi
+    echo -n -e "\r Reddit:\t\t\t\t${Font_Red}Failed (Error: ${httpcode})${Font_Suffix}\n"
 }
 
 function MediaUnlockTest_Popcornflix() {
@@ -4543,12 +4551,12 @@ function WebTest_OpenAI() {
 
 function WebTest_Gemini() {
     local tmpresult=$(curl ${CURL_DEFAULT_OPTS} -sL "https://gemini.google.com" --user-agent "${UA_BROWSER}")
-    if [[ "$tmpresult" = "curl"* ]]; then
+    if [ -z "$tmpresult" ] || [[ "$tmpresult" == "curl"* ]]; then
         echo -n -e "\r Google Gemini:\t\t\t\t${Font_Red}Failed (Network Connection)${Font_Suffix}\n"
         return
     fi
-    result=$(echo "$tmpresult" | grep -q '45631641,null,true' && echo "Yes" || echo "")
-    countrycode=$(echo "$tmpresult" | grep -o ',2,1,200,"[A-Z]\{3\}"' | sed 's/,2,1,200,"//;s/"//' || echo "")
+    local result=$(echo "$tmpresult" | grep -Eq '45631641,null,true|\\?"45631641\\?":true' && echo "Yes" || echo "")
+    local countrycode=$(echo "$tmpresult" | grep -o ',2,1,200,"[A-Z]\{3\}"' | head -n 1 | sed 's/,2,1,200,"//;s/"//' || echo "")
     if [ -n "$result" ] && [ -n "$countrycode" ]; then
         echo -n -e "\r Google Gemini:\t\t\t\t${Font_Green}Yes (Region: $countrycode)${Font_Suffix}\n"
         return
